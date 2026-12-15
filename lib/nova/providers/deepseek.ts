@@ -1,3 +1,4 @@
+import { reportHelmUsage } from "../helm-report";
 import type { AIProvider, AIRequest, AIResponse, ModelInfo, UsageEstimate } from "./types";
 
 const DEEPSEEK_BASE_URL = process.env.DEEPSEEK_API_BASE_URL ?? "https://api.deepseek.com/v1";
@@ -75,18 +76,18 @@ export const deepseekProvider: AIProvider = {
     });
 
     if (!res.ok) {
+      await reportHelmUsage({ service: "deepseek", model, keyName: "DEEPSEEK_API_KEY", ok: false, latencyMs: Date.now() - start, error: `HTTP ${res.status}` });
       throw new Error(`DeepSeek API error: ${res.status} ${await res.text()}`);
     }
 
     const data = await res.json();
     const text = data.choices?.[0]?.message?.content ?? "";
 
-    return {
-      text,
-      model,
-      tokensInput: data.usage?.prompt_tokens ?? Math.ceil(request.prompt.length / 4),
-      tokensOutput: data.usage?.completion_tokens ?? Math.ceil(text.length / 4),
-      latencyMs: Date.now() - start,
-    };
+    const tokensInput = data.usage?.prompt_tokens ?? Math.ceil(request.prompt.length / 4);
+    const tokensOutput = data.usage?.completion_tokens ?? Math.ceil(text.length / 4);
+    const latencyMs = Date.now() - start;
+    await reportHelmUsage({ service: "deepseek", model: data.model ?? model, keyName: "DEEPSEEK_API_KEY", tokensIn: tokensInput, tokensOut: tokensOutput, ok: true, latencyMs });
+
+    return { text, model, tokensInput, tokensOutput, latencyMs };
   },
 };
